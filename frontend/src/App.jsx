@@ -276,6 +276,7 @@ function App() {
             </table>
           </section>
 
+
           {showForm && (
               <div className="modal-overlay">
                 <div className="transaction-modal">
@@ -367,6 +368,7 @@ function App() {
                 </div>
               </div>
           )}
+
 
         </main>
       </div>
