@@ -504,3 +504,85 @@ td:first-child {
 .delete-btn:hover {
   background: #ffe0e0;
 }
+
+.transaction-filters {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.transaction-filters input,
+.transaction-filters select {
+  padding: 10px 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #334155;
+  font-size: 13px;
+  outline: none;
+  transition: 0.2s ease;
+}
+
+.transaction-filters input {
+  width: 190px;
+}
+
+.transaction-filters input:focus,
+.transaction-filters select:focus {
+  border-color: #6366f1;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+}
+
+.transaction-filters input::placeholder {
+  color: #94a3b8;
+}
+
+@media (max-width: 768px) {
+  .panel-heading {
+    flex-wrap: wrap;
+    gap: 15px;
+  }
+
+  .transaction-filters {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .transaction-filters input {
+    flex: 1;
+    min-width: 140px;
+  }
+}
+
+.edit-btn {
+  background: #eef2ff;
+  color: #483eed;
+  border: none;
+  padding: 7px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.edit-btn:hover{
+  background: #c5e1fd;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 40px 20px;
+  color: #64748b;
+}
+
+.empty-state h3 {
+  font-size: 16px;
+  margin-bottom: 8px;
+  color: #334155;
+}
+
+.empty-state p {
+  font-size: 13px;
+  margin: 0;
+}
