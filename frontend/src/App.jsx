@@ -1,39 +1,93 @@
 
 import { useEffect, useState } from 'react'
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Legend
-} from 'recharts'
 import './App.css'
 
+import Login from './pages/Login'
+import Register from './pages/Register'
+import Dashboard from './pages/Dashboard'
+import Transactions from './pages/Transactions'
+import Budget from './pages/Budgets'
+import Savings from './pages/Savings'
+import Reports from './pages/Reports'
+import Settings from './pages/Settings'
+
+import Sidebar from './components/Sidebar'
+import Navbar from './components/Navbar'
+
+const API_URL = 'http://localhost:8081/api/transactions'
+
+const emptyForm = {
+  title: '',
+  type: 'expense',
+  category: '',
+  amount: '',
+  date: ''
+}
+
 function App() {
+  const [token, setToken] = useState(() => localStorage.getItem('token'))
+
+  const [currentUser, setCurrentUser] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('user')) || null
+    } catch {
+      return null
+    }
+  })
+
+  const [authPage, setAuthPage] = useState('login')
+  const [activePage, setActivePage] = useState('dashboard')
+
+  const [transactions, setTransactions] = useState([])
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('All')
-  const [transactions, setTransactions] = useState([])
+
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState(null)
-
-  const API_URL = 'http://localhost:8081/api/transactions'
-
-  const emptyForm = {
-    title: '',
-    type: 'expense',
-    category: '',
-    amount: '',
-    date: ''
-  }
-
   const [formData, setFormData] = useState(emptyForm)
 
-  // Load transactions from backend
+  // Authentication
+  const handleAuthentication = (data) => {
+    localStorage.setItem('token', data.token)
+
+    const user = {
+      name: data.name,
+      email: data.email
+    }
+
+    localStorage.setItem('user', JSON.stringify(user))
+
+    setToken(data.token)
+    setCurrentUser(user)
+    setActivePage('dashboard')
+  }
+
+  const handleLogout = () => {
+    localStorage.removeItem('token')
+    localStorage.removeItem('user')
+
+    setToken(null)
+    setCurrentUser(null)
+    setTransactions([])
+    setActivePage('dashboard')
+    setAuthPage('login')
+    setShowForm(false)
+    setEditingId(null)
+    setFormData(emptyForm)
+  }
+
+  // Fetch transactions
   useEffect(() => {
-    fetch(API_URL)
+    if (!token) {
+      setTransactions([])
+      return
+    }
+
+    fetch(API_URL, {
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    })
         .then((response) => {
           if (!response.ok) {
             throw new Error('Failed to fetch transactions')
@@ -44,554 +98,362 @@ function App() {
         .catch((error) => {
           console.error('Error fetching transactions:', error)
         })
-  }, [])
+  }, [token])
 
-  // Calculate dashboard totals
-  const totalIncome = transactions
-      .filter((t) => t.type === 'income')
-      .reduce((total, t) => total + Number(t.amount), 0)
-
-  const totalExpenses = transactions
-      .filter((t) => t.type === 'expense')
-      .reduce((total, t) => total + Number(t.amount), 0)
-
-  const totalBalance = totalIncome - totalExpenses
-  const totalSavings = totalBalance
-
-  // Calculate current and previous month totals
-  const previousMonthDate = new Date(
-      new Date().getFullYear(),
-      new Date().getMonth() - 1,
-      1
-  )
-
-  const previousMonthTransactions = transactions.filter((transaction) => {
-    const transactionDate = new Date(`${transaction.date}T00:00:00`)
-
-    return (
-        transactionDate.getMonth() === previousMonthDate.getMonth() &&
-        transactionDate.getFullYear() === previousMonthDate.getFullYear()
-    )
-  })
-
-  const previousIncome = previousMonthTransactions
-      .filter((t) => t.type === 'income')
-      .reduce((total, t) => total + Number(t.amount), 0)
-
-  const previousExpenses = previousMonthTransactions
-      .filter((t) => t.type === 'expense')
-      .reduce((total, t) => total + Number(t.amount), 0)
-
-  const currentIncome = totalIncome
-  const currentExpenses = totalExpenses
-
-  const getMonthlyChange = (current, previous) => {
-    if (previous === 0) {
-      return null
-    }
-
-    return ((current - previous) / previous) * 100
-  }
-
-  const incomeChange = getMonthlyChange(currentIncome, previousIncome)
-  const expenseChange = getMonthlyChange(currentExpenses, previousExpenses)
-
-  // Monthly budget limit
-  const monthlyBudget = 30000
-
-// Get current month and year
-  const today = new Date()
-  const currentMonth = today.getMonth()
-  const currentYear = today.getFullYear()
-
-// Get current month's transactions
-  const currentMonthTransactions = transactions.filter((transaction) => {
-    const transactionDate = new Date(`${transaction.date}T00:00:00`)
-
-    return (
-        transactionDate.getMonth() === currentMonth &&
-        transactionDate.getFullYear() === currentYear
-    )
-  })
-
-// Calculate current month's expenses
-  const monthlyExpense = currentMonthTransactions
-      .filter((t) => t.type === 'expense')
-      .reduce((total, t) => total + Number(t.amount), 0)
-
-// Calculate budget percentage
-  const budgetPercentage = (monthlyExpense / monthlyBudget) * 100
-
-// Calculate category-wise expenses
-  const categorySpending = currentMonthTransactions
-      .filter((t) => t.type === 'expense')
-      .reduce((result, transaction) => {
-        const category = transaction.category || 'Other'
-
-        result[category] =
-            (result[category] || 0) + Number(transaction.amount)
-
-        return result
-      }, {})
-
-  const budgetCategories = Object.entries(categorySpending)
-
-  // Search and category filter logic
-  const filteredTransactions = transactions.filter((transaction) => {
-    const matchesSearch =
-        transaction.title
-            .toLowerCase()
-            .includes(searchTerm.toLowerCase()) ||
-        transaction.category
-            .toLowerCase()
-            .includes(searchTerm.toLowerCase())
-
-    const matchesCategory =
-        selectedCategory === 'All' ||
-        transaction.category === selectedCategory
-
-    return matchesSearch && matchesCategory
-  })
-
-  // Calculate monthly income and expenses for chart
-  const monthlyData = Array.from({ length: 6 }, (_, index) => {
-    const currentDate = new Date()
-
-    const monthDate = new Date(
-        currentDate.getFullYear(),
-        currentDate.getMonth() - (5 - index),
-        1
-    )
-
-    const month = monthDate.getMonth()
-    const year = monthDate.getFullYear()
-
-    const monthTransactions = transactions.filter((transaction) => {
-      const transactionDate = new Date(`${transaction.date}T00:00:00`)
-
-      return (
-          transactionDate.getMonth() === month &&
-          transactionDate.getFullYear() === year
-      )
-    })
-
-    const income = monthTransactions
-        .filter((t) => t.type === 'income')
-        .reduce((total, t) => total + Number(t.amount), 0)
-
-    const expense = monthTransactions
-        .filter((t) => t.type === 'expense')
-        .reduce((total, t) => total + Number(t.amount), 0)
-
-    return {
-      month: monthDate.toLocaleString('en-IN', { month: 'short' }),
-      income,
-      expense
-    }
-  })
-
-  // Handle form changes
+  // Transaction form handlers
   const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value
-    })
+    const { name, value } = e.target
+
+    setFormData((previous) => ({
+      ...previous,
+      [name]: value
+    }))
   }
 
-  // Open form for adding a transaction
   const openAddForm = () => {
     setEditingId(null)
     setFormData(emptyForm)
     setShowForm(true)
   }
 
-  // Open form with existing transaction details
   const handleEdit = (transaction) => {
     setEditingId(transaction.id)
 
     setFormData({
-      title: transaction.title,
-      type: transaction.type,
-      category: transaction.category,
-      amount: transaction.amount,
-      date: transaction.date
+      title: transaction.title || '',
+      type: transaction.type || 'expense',
+      category: transaction.category || '',
+      amount: transaction.amount ?? '',
+      date: transaction.date || ''
     })
 
     setShowForm(true)
   }
 
-  // Add or update transaction
+  // Add / Update transaction
   const handleSubmit = async (e) => {
     e.preventDefault()
 
     const transactionData = {
-      title: formData.title,
-      category: formData.category,
-      amount: Number(formData.amount),
-      type: formData.type,
-      date: formData.date
+      ...formData,
+      amount: Number(formData.amount)
     }
 
-    try {
-      const isEditing = editingId !== null
+    const isEditing = editingId !== null
 
+    try {
       const response = await fetch(
           isEditing ? `${API_URL}/${editingId}` : API_URL,
           {
             method: isEditing ? 'PUT' : 'POST',
             headers: {
-              'Content-Type': 'application/json'
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`
             },
             body: JSON.stringify(transactionData)
           }
       )
 
       if (!response.ok) {
-        throw new Error('Failed to save transaction')
+        throw new Error('Unable to save transaction')
       }
 
       const savedTransaction = await response.json()
 
       if (isEditing) {
-        setTransactions((previousTransactions) =>
-            previousTransactions.map((t) =>
-                t.id === editingId ? savedTransaction : t
+        setTransactions((previous) =>
+            previous.map((item) =>
+                item.id === editingId ? savedTransaction : item
             )
         )
       } else {
-        setTransactions((previousTransactions) => [
+        setTransactions((previous) => [
           savedTransaction,
-          ...previousTransactions
+          ...previous
         ])
       }
 
-      setFormData(emptyForm)
-      setEditingId(null)
       setShowForm(false)
-
+      setEditingId(null)
+      setFormData(emptyForm)
     } catch (error) {
-      console.error('Error saving transaction:', error)
-      alert('Unable to save transaction. Please try again.')
+      console.error(error)
+      alert(error.message)
     }
   }
 
   // Delete transaction
   const handleDelete = async (id) => {
+    if (!window.confirm('Are you sure you want to delete this transaction?')) {
+      return
+    }
+
     try {
       const response = await fetch(`${API_URL}/${id}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
       })
 
       if (!response.ok) {
-        throw new Error('Failed to delete transaction')
+        throw new Error('Unable to delete transaction')
       }
 
-      setTransactions((previousTransactions) =>
-          previousTransactions.filter((t) => t.id !== id)
+      setTransactions((previous) =>
+          previous.filter((item) => item.id !== id)
       )
-
     } catch (error) {
-      console.error('Error deleting transaction:', error)
-      alert('Unable to delete transaction. Please try again.')
+      console.error(error)
+      alert(error.message)
+    }
+  }
+
+  // Financial calculations
+  const totalIncome = transactions
+      .filter((item) => item.type === 'income')
+      .reduce((total, item) => total + Number(item.amount || 0), 0)
+
+  const totalExpenses = transactions
+      .filter((item) => item.type === 'expense')
+      .reduce((total, item) => total + Number(item.amount || 0), 0)
+
+  const totalBalance = totalIncome - totalExpenses
+  const totalSavings = totalBalance
+
+  const monthlyBudget = 30000
+
+  const currentMonth = new Date().getMonth()
+  const currentYear = new Date().getFullYear()
+
+  const isCurrentMonth = (item) => {
+    if (!item.date) return false
+
+    const date = new Date(item.date + 'T00:00:00')
+
+    return (
+        date.getMonth() === currentMonth &&
+        date.getFullYear() === currentYear
+    )
+  }
+
+  const monthlyExpense = transactions
+      .filter((item) => item.type === 'expense' && isCurrentMonth(item))
+      .reduce((total, item) => total + Number(item.amount || 0), 0)
+
+  const budgetPercentage = monthlyBudget
+      ? (monthlyExpense / monthlyBudget) * 100
+      : 0
+
+  // Current month category spending
+  const categorySpending = {}
+
+  transactions
+      .filter((item) => item.type === 'expense' && isCurrentMonth(item))
+      .forEach((item) => {
+        const category = item.category || 'Other'
+
+        categorySpending[category] =
+            (categorySpending[category] || 0) + Number(item.amount || 0)
+      })
+
+  const budgetCategories = Object.entries(categorySpending).map(
+      ([category, amount]) => ({
+        category,
+        amount
+      })
+  )
+
+  // Search and category filter
+  const filteredTransactions = transactions.filter((item) => {
+    const matchesSearch =
+        (item.title || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (item.category || '').toLowerCase().includes(searchTerm.toLowerCase())
+
+    const matchesCategory =
+        selectedCategory === 'All' ||
+        item.category === selectedCategory
+
+    return matchesSearch && matchesCategory
+  })
+
+  // Last 6 months chart data
+  const monthlyData = []
+
+  for (let i = 5; i >= 0; i--) {
+    const date = new Date(currentYear, currentMonth - i, 1)
+
+    const month = date.toLocaleString('default', {
+      month: 'short'
+    })
+
+    const monthTransactions = transactions.filter((item) => {
+      if (!item.date) return false
+
+      const transactionDate = new Date(item.date + 'T00:00:00')
+
+      return (
+          transactionDate.getMonth() === date.getMonth() &&
+          transactionDate.getFullYear() === date.getFullYear()
+      )
+    })
+
+    const income = monthTransactions
+        .filter((item) => item.type === 'income')
+        .reduce((total, item) => total + Number(item.amount || 0), 0)
+
+    const expense = monthTransactions
+        .filter((item) => item.type === 'expense')
+        .reduce((total, item) => total + Number(item.amount || 0), 0)
+
+    monthlyData.push({
+      month,
+      income,
+      expense
+    })
+  }
+
+  // Authentication screens
+  if (!token) {
+    return authPage === 'login' ? (
+        <Login
+            onLogin={handleAuthentication}
+            onSwitchToRegister={() => setAuthPage('register')}
+        />
+    ) : (
+        <Register
+            onRegister={handleAuthentication}
+            onSwitchToLogin={() => setAuthPage('login')}
+        />
+    )
+  }
+
+  // Page selection
+  const renderPage = () => {
+    switch (activePage) {
+      case 'dashboard':
+        return (
+            <Dashboard
+                totalBalance={totalBalance}
+                totalIncome={totalIncome}
+                totalExpenses={totalExpenses}
+                totalSavings={totalSavings}
+                incomeChange={0}
+                expenseChange={0}
+                monthlyData={monthlyData}
+                monthlyExpense={monthlyExpense}
+                monthlyBudget={monthlyBudget}
+                budgetPercentage={budgetPercentage}
+                budgetCategories={budgetCategories}
+                transactions={transactions}
+                filteredTransactions={filteredTransactions}
+                searchTerm={searchTerm}
+                setSearchTerm={setSearchTerm}
+                selectedCategory={selectedCategory}
+                setSelectedCategory={setSelectedCategory}
+                openAddForm={openAddForm}
+                handleEdit={handleEdit}
+                handleDelete={handleDelete}
+            />
+        )
+
+      case 'transactions':
+        return (
+            <Transactions
+                transactions={transactions}
+                filteredTransactions={filteredTransactions}
+                searchTerm={searchTerm}
+                setSearchTerm={setSearchTerm}
+                selectedCategory={selectedCategory}
+                setSelectedCategory={setSelectedCategory}
+                openAddForm={openAddForm}
+                handleEdit={handleEdit}
+                handleDelete={handleDelete}
+            />
+        )
+
+      case 'budget':
+        return (
+            <Budget
+                monthlyBudget={monthlyBudget}
+                monthlyExpense={monthlyExpense}
+                budgetPercentage={budgetPercentage}
+                budgetCategories={budgetCategories}
+            />
+        )
+
+      case 'savings':
+        return <Savings />
+
+      case 'reports':
+        return (
+            <Reports
+                totalIncome={totalIncome}
+                totalExpenses={totalExpenses}
+                totalSavings={totalSavings}
+                budgetCategories={budgetCategories}
+            />
+        )
+
+      case 'settings':
+        return <Settings />
+
+      default:
+        return <Dashboard
+            totalBalance={totalBalance}
+            totalIncome={totalIncome}
+            totalExpenses={totalExpenses}
+            totalSavings={totalSavings}
+            incomeChange={0}
+            expenseChange={0}
+            monthlyData={monthlyData}
+            monthlyExpense={monthlyExpense}
+            monthlyBudget={monthlyBudget}
+            budgetPercentage={budgetPercentage}
+            budgetCategories={budgetCategories}
+            transactions={transactions}
+            filteredTransactions={filteredTransactions}
+            searchTerm={searchTerm}
+            setSearchTerm={setSearchTerm}
+            selectedCategory={selectedCategory}
+            setSelectedCategory={setSelectedCategory}
+            openAddForm={openAddForm}
+            handleEdit={handleEdit}
+            handleDelete={handleDelete}
+        />
     }
   }
 
   return (
       <div className="app">
-
-        <aside className="sidebar">
-          <h2 className="logo">Spend<span>Wise.</span></h2>
-
-          <p className="menu-title">MENU</p>
-
-          <nav>
-            <a className="active" href="#">▦ Dashboard</a>
-            <a href="#">↔ Transactions</a>
-            <a href="#">◷ Budgets</a>
-            <a href="#">◎ Savings Goals</a>
-            <a href="#">▤ Reports</a>
-          </nav>
-
-          <div className="sidebar-bottom">
-            <a href="#">⚙ Settings</a>
-            <a href="#">↪ Logout</a>
-          </div>
-        </aside>
+        <Sidebar
+            activePage={activePage}
+            onNavigate={setActivePage}
+            onLogout={handleLogout}
+        />
 
         <main className="main-content">
+          <Navbar
+              currentUser={currentUser}
+              activePage={activePage}
+          />
 
-          <header className="topbar">
-            <div>
-              <h1>Dashboard</h1>
-              <p>Welcome back! Here's your financial overview.</p>
-            </div>
-
-            <div className="profile">
-              <span>🔔</span>
-              <div className="avatar">M</div>
-              <div>
-                <strong>Megha</strong>
-                <small>Personal Account</small>
-              </div>
-            </div>
-          </header>
-
-          <section className="summary">
-
-            <div className="card balance">
-              <p>Total Balance</p>
-              <h2>₹ {totalBalance.toLocaleString('en-IN')}</h2>
-              <small>Based on your total income and expenses</small>            </div>
-
-            <div className="card">
-              <p>Total Income</p>
-              <h2>₹ {totalIncome.toLocaleString('en-IN')}</h2>
-              <small className="green">
-                {incomeChange === null
-                    ? 'No previous month data'
-                    : `${incomeChange >= 0 ? '↑' : '↓'} ${Math.abs(incomeChange).toFixed(1)}% from last month`}
-              </small>            </div>
-
-            <div className="card">
-              <p>Total Expenses</p>
-              <h2>₹ {totalExpenses.toLocaleString('en-IN')}</h2>
-              <small className="red">
-                {expenseChange === null
-                    ? 'No previous month data'
-                    : `${expenseChange >= 0 ? '↑' : '↓'} ${Math.abs(expenseChange).toFixed(1)}% from last month`}
-              </small>            </div>
-
-            <div className="card">
-              <p>Total Savings</p>
-              <h2>₹ {totalSavings.toLocaleString('en-IN')}</h2>
-              <small className="green">Your current net savings</small>            </div>
-
-          </section>
-
-          <section className="content-grid">
-
-            {/* Financial Overview */}
-            <div className="panel">
-              <div className="panel-heading">
-                <div>
-                  <h3>Financial Overview</h3>
-                  <p>Your income and expenses</p>
-                </div>
-
-                <select>
-                  <option>Last 6 months</option>
-                  <option>This year</option>
-                </select>
-              </div>
-
-              <div className="chart-placeholder">
-                <ResponsiveContainer width="100%" height={280}>
-                  <BarChart
-                      data={monthlyData}
-                      margin={{ top: 10, right: 10, left: 0, bottom: 5 }}
-                  >
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
-
-                    <XAxis dataKey="month" />
-
-                    <YAxis
-                        tickFormatter={(value) => `₹${value}`}
-                    />
-
-                    <Tooltip
-                        formatter={(value) =>
-                            `₹${Number(value).toLocaleString('en-IN')}`
-                        }
-                    />
-
-                    <Legend />
-
-                    <Bar
-                        dataKey="income"
-                        name="Income"
-                        fill="#22c55e"
-                        radius={[5, 5, 0, 0]}
-                    />
-
-                    <Bar
-                        dataKey="expense"
-                        name="Expenses"
-                        fill="#ef4444"
-                        radius={[5, 5, 0, 0]}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-
-            {/* Budget Overview */}
-            <div className="panel">
-              <div className="panel-heading">
-                <div>
-                  <h3>Budget Overview</h3>
-                  <p>Monthly spending limit</p>
-                </div>
-
-                <span className="view-all">View all</span>
-              </div>
-
-              <h2 className="budget-amount">
-                ₹ {monthlyExpense.toLocaleString('en-IN')}
-                <small> / ₹ {monthlyBudget.toLocaleString('en-IN')}</small>
-              </h2>
-
-              <div className="progress">
-                <div
-                    style={{
-                      width: `${Math.min(budgetPercentage, 100)}%`
-                    }}
-                ></div>
-              </div>
-
-              <p className="budget-note">
-                {budgetPercentage.toFixed(1)}% of your monthly budget used
-              </p>
-
-              {budgetCategories.length > 0 ? (
-                  budgetCategories.map(([category, amount]) => (
-                      <div className="budget-item" key={category}>
-                        <span>{category}</span>
-                        <strong>
-                          ₹ {amount.toLocaleString('en-IN')}
-                        </strong>
-                      </div>
-                  ))
-              ) : (
-                  <p className="budget-note">
-                    No expenses recorded this month.
-                  </p>
-              )}
-            </div>
-
-          </section>
-
-          {/* Recent Transactions */}
-          <section className="panel transactions">
-
-            <div className="panel-heading">
-              <div>
-                <h3>Recent Transactions</h3>
-                <p>Your latest income and expenses</p>
-              </div>
-
-              <div className="transaction-filters">
-                <input
-                    type="text"
-                    placeholder="Search transactions..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                />
-
-                <select
-                    value={selectedCategory}
-                    onChange={(e) => setSelectedCategory(e.target.value)}
-                >
-                  <option value="All">All Categories</option>
-
-                  {[...new Set(transactions.map((t) => t.category))].map(
-                      (category) => (
-                          <option key={category} value={category}>
-                            {category}
-                          </option>
-                      )
-                  )}
-                </select>
-
-                <button
-                    className="add-btn"
-                    onClick={openAddForm}
-                >
-                  + Add Transaction
-                </button>
-              </div>
-            </div>
-
-            <table>
-              <thead>
-              <tr>
-                <th>Transaction</th>
-                <th>Date</th>
-                <th>Category</th>
-                <th>Amount</th>
-                <th>Status</th>
-                <th>Action</th>
-              </tr>
-              </thead>
-
-                <tbody>
-                {filteredTransactions.length > 0 ? (
-                    filteredTransactions.map((transaction) => (
-                        <tr key={transaction.id}>
-                            <td>{transaction.title}</td>
-
-                            <td>
-                                {new Date(`${transaction.date}T00:00:00`).toLocaleDateString('en-IN', {
-                                    day: '2-digit',
-                                    month: 'short',
-                                    year: 'numeric'
-                                })}
-                            </td>
-
-                            <td>{transaction.category}</td>
-
-                            <td className={transaction.type === 'income' ? 'green' : 'red'}>
-                                {transaction.type === 'income' ? '+' : '-'} ₹ {Number(transaction.amount).toLocaleString('en-IN')}
-                            </td>
-
-                            <td>
-                                <span className="status">Completed</span>
-                            </td>
-
-                            <td>
-                                <button
-                                    className="edit-btn"
-                                    onClick={() => handleEdit(transaction)}
-                                >
-                                    Edit
-                                </button>
-
-                                <button
-                                    className="delete-btn"
-                                    onClick={() => handleDelete(transaction.id)}
-                                >
-                                    Delete
-                                </button>
-                            </td>
-                        </tr>
-                    ))
-                ) : (
-                    <tr>
-                        <td colSpan="6" className="empty-state">
-                            <div>
-                                <h3>No transactions found</h3>
-                                <p>Try a different search or category.</p>
-                            </div>
-                        </td>
-                    </tr>
-                )}
-                </tbody>
-            </table>
-
-          </section>
+          {renderPage()}
 
           {/* Add / Edit Transaction Modal */}
           {showForm && (
               <div className="modal-overlay">
-
                 <div className="transaction-modal">
-
                   <div className="modal-header">
                     <div>
-                      <h2>{editingId !== null ? 'Edit Transaction' : 'Add Transaction'}</h2>
+                      <h2>
+                        {editingId !== null ? 'Edit Transaction' : 'Add Transaction'}
+                      </h2>
                       <p>Enter your transaction details</p>
                     </div>
 
                     <button
+                        type="button"
                         className="close-btn"
                         onClick={() => {
                           setShowForm(false)
@@ -604,7 +466,6 @@ function App() {
                   </div>
 
                   <form onSubmit={handleSubmit}>
-
                     <label>Transaction Name</label>
                     <input
                         type="text"
@@ -664,7 +525,6 @@ function App() {
                     />
 
                     <div className="modal-actions">
-
                       <button
                           type="button"
                           className="cancel-btn"
@@ -680,13 +540,11 @@ function App() {
                       <button type="submit" className="add-btn">
                         {editingId !== null ? 'Update Transaction' : 'Save Transaction'}
                       </button>
-
                     </div>
                   </form>
                 </div>
               </div>
           )}
-
         </main>
       </div>
   )
