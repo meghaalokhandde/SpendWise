@@ -1,258 +1,283 @@
 
+import { useEffect, useMemo, useState } from 'react'
 import {
+    ResponsiveContainer,
     BarChart,
     Bar,
     XAxis,
     YAxis,
     CartesianGrid,
     Tooltip,
-    ResponsiveContainer,
     Legend
 } from 'recharts'
 
-function Dashboard({
-                       totalBalance,
-                       totalIncome,
-                       totalExpenses,
-                       totalSavings,
-                       incomeChange,
-                       expenseChange,
-                       monthlyData,
-                       monthlyExpense,
-                       monthlyBudget,
-                       budgetPercentage,
-                       budgetCategories,
-                       transactions,
-                       filteredTransactions,
-                       searchTerm,
-                       setSearchTerm,
-                       selectedCategory,
-                       setSelectedCategory,
-                       openAddForm,
-                       handleEdit,
-                       handleDelete
-                   }) {
+import { apiRequest } from '../services/api'
+import TransactionModal from '../components/TransactionModal'
+
+function Dashboard() {
+    const [transactions, setTransactions] = useState([])
+    const [loading, setLoading] = useState(true)
+    const [error, setError] = useState('')
+    const [showModal, setShowModal] = useState(false)
+
+    const loadTransactions = async () => {
+        try {
+            setError('')
+            const data = await apiRequest('/transactions')
+            setTransactions(Array.isArray(data) ? data : [])
+        } catch (err) {
+            setError(err.message || 'Unable to load transactions.')
+        } finally {
+            setLoading(false)
+        }
+    }
+
+    useEffect(() => {
+        loadTransactions()
+    }, [])
+
+    const totals = useMemo(() => {
+        const income = transactions
+            .filter((item) => item.type?.toLowerCase() === 'income')
+            .reduce((sum, item) => sum + Number(item.amount || 0), 0)
+
+        const expenses = transactions
+            .filter((item) => item.type?.toLowerCase() === 'expense')
+            .reduce((sum, item) => sum + Number(item.amount || 0), 0)
+
+        return {
+            income,
+            expenses,
+            balance: income - expenses,
+            savings: income - expenses
+        }
+    }, [transactions])
+
+    const monthlyData = useMemo(() => {
+        const months = []
+
+        for (let i = 5; i >= 0; i--) {
+            const date = new Date()
+            date.setDate(1)
+            date.setMonth(date.getMonth() - i)
+
+            const year = date.getFullYear()
+            const month = date.getMonth()
+
+            const monthTransactions = transactions.filter((item) => {
+                if (!item.date) return false
+
+                const transactionDate = new Date(`${item.date}T00:00:00`)
+
+                return (
+                    transactionDate.getFullYear() === year &&
+                    transactionDate.getMonth() === month
+                )
+            })
+
+            months.push({
+                month: date.toLocaleString('en-IN', { month: 'short' }),
+                income: monthTransactions
+                    .filter((item) => item.type?.toLowerCase() === 'income')
+                    .reduce((sum, item) => sum + Number(item.amount || 0), 0),
+                expenses: monthTransactions
+                    .filter((item) => item.type?.toLowerCase() === 'expense')
+                    .reduce((sum, item) => sum + Number(item.amount || 0), 0)
+            })
+        }
+
+        return months
+    }, [transactions])
+
+    const currentMonthExpenses = useMemo(() => {
+        const now = new Date()
+
+        return transactions
+            .filter((item) => {
+                if (item.type?.toLowerCase() !== 'expense' || !item.date) {
+                    return false
+                }
+
+                const date = new Date(`${item.date}T00:00:00`)
+
+                return (
+                    date.getMonth() === now.getMonth() &&
+                    date.getFullYear() === now.getFullYear()
+                )
+            })
+            .reduce((sum, item) => sum + Number(item.amount || 0), 0)
+    }, [transactions])
+
+    const handleAddTransaction = async (transaction) => {
+        await apiRequest('/transactions', {
+            method: 'POST',
+            body: JSON.stringify(transaction)
+        })
+
+        await loadTransactions()
+    }
+
+    const formatCurrency = (amount) =>
+        new Intl.NumberFormat('en-IN', {
+            style: 'currency',
+            currency: 'INR',
+            maximumFractionDigits: 0
+        }).format(amount)
+
+    const recentTransactions = [...transactions]
+        .sort((a, b) => new Date(b.date) - new Date(a.date))
+        .slice(0, 5)
+
     return (
-        <>
-            <section className="summary">
-                <div className="card balance">
-                    <p>Total Balance</p>
-                    <h2>₹ {totalBalance.toLocaleString('en-IN')}</h2>
-                    <small>Based on your total income and expenses</small>
+        <div className="dashboard-page">
+            <div className="dashboard-heading">
+                <div>
+                    <span className="form-eyebrow">YOUR FINANCES</span>
+                    <h1>Overview</h1>
+                    <p>Here's what's happening with your finances.</p>
                 </div>
 
-                <div className="card">
-                    <p>Total Income</p>
-                    <h2>₹ {totalIncome.toLocaleString('en-IN')}</h2>
-                    <small className="green">
-                        {incomeChange === null
-                            ? 'No previous month data'
-                            : `${incomeChange >= 0 ? '↑' : '↓'} ${Math.abs(incomeChange).toFixed(1)}% from last month`}
-                    </small>
+                <button
+                    className="primary-button"
+                    onClick={() => setShowModal(true)}
+                >
+                    + Add Transaction
+                </button>
+            </div>
+
+            {error && (
+                <div className="dashboard-error">
+                    {error}
+                    <button onClick={loadTransactions}>Retry</button>
                 </div>
+            )}
 
-                <div className="card">
-                    <p>Total Expenses</p>
-                    <h2>₹ {totalExpenses.toLocaleString('en-IN')}</h2>
-                    <small className="red">
-                        {expenseChange === null
-                            ? 'No previous month data'
-                            : `${expenseChange >= 0 ? '↑' : '↓'} ${Math.abs(expenseChange).toFixed(1)}% from last month`}
-                    </small>
-                </div>
-
-                <div className="card">
-                    <p>Total Savings</p>
-                    <h2>₹ {totalSavings.toLocaleString('en-IN')}</h2>
-                    <small className="green">Your current net savings</small>
-                </div>
-            </section>
-
-            <section className="content-grid">
-                <div className="panel">
-                    <div className="panel-heading">
-                        <div>
-                            <h3>Financial Overview</h3>
-                            <p>Your income and expenses</p>
-                        </div>
-
-                        <select>
-                            <option>Last 6 months</option>
-                            <option>This year</option>
-                        </select>
-                    </div>
-
-                    <div className="chart-placeholder">
-                        <ResponsiveContainer width="100%" height={280}>
-                            <BarChart
-                                data={monthlyData}
-                                margin={{ top: 10, right: 10, left: 0, bottom: 5 }}
-                            >
-                                <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                                <XAxis dataKey="month" />
-                                <YAxis tickFormatter={(value) => `₹${value}`} />
-                                <Tooltip
-                                    formatter={(value) =>
-                                        `₹${Number(value).toLocaleString('en-IN')}`
-                                    }
-                                />
-                                <Legend />
-                                <Bar
-                                    dataKey="income"
-                                    name="Income"
-                                    fill="#22c55e"
-                                    radius={[5, 5, 0, 0]}
-                                />
-                                <Bar
-                                    dataKey="expense"
-                                    name="Expenses"
-                                    fill="#ef4444"
-                                    radius={[5, 5, 0, 0]}
-                                />
-                            </BarChart>
-                        </ResponsiveContainer>
-                    </div>
-                </div>
-
-                <div className="panel">
-                    <div className="panel-heading">
-                        <div>
-                            <h3>Budget Overview</h3>
-                            <p>Monthly spending limit</p>
-                        </div>
-                        <span className="view-all">View all</span>
-                    </div>
-
-                    <h2 className="budget-amount">
-                        ₹ {monthlyExpense.toLocaleString('en-IN')}
-                        <small> / ₹ {monthlyBudget.toLocaleString('en-IN')}</small>
-                    </h2>
-
-                    <div className="progress">
-                        <div
-                            style={{
-                                width: `${Math.min(budgetPercentage, 100)}%`
-                            }}
-                        ></div>
-                    </div>
-
-                    <p className="budget-note">
-                        {budgetPercentage.toFixed(1)}% of your monthly budget used
-                    </p>
-
-                    {budgetCategories.length > 0 ? (
-                        budgetCategories.map(({ category, amount }) => (
-                            <div className="budget-item" key={category}>
-                                <span>{category}</span>
-                                <strong>₹ {amount.toLocaleString('en-IN')}</strong>
+            {loading ? (
+                <div className="dashboard-loading">Loading your financial data...</div>
+            ) : (
+                <>
+                    <div className="summary-grid">
+                        <div className="summary-card balance-card">
+                            <div className="summary-card-top">
+                                <span>Total Balance</span>
+                                <span className="summary-icon">₹</span>
                             </div>
-                        ))
-                    ) : (
-                        <p className="budget-note">
-                            No expenses recorded this month.
-                        </p>
-                    )}
-                </div>
-            </section>
+                            <h2>{formatCurrency(totals.balance)}</h2>
+                            <p>Your available balance</p>
+                        </div>
 
-            <section className="panel transactions">
-                <div className="panel-heading">
-                    <div>
-                        <h3>Recent Transactions</h3>
-                        <p>Your latest income and expenses</p>
+                        <div className="summary-card">
+                            <div className="summary-card-top">
+                                <span>Total Income</span>
+                                <span className="summary-icon income-icon">↗</span>
+                            </div>
+                            <h2>{formatCurrency(totals.income)}</h2>
+                            <p className="positive-text">Money received</p>
+                        </div>
+
+                        <div className="summary-card">
+                            <div className="summary-card-top">
+                                <span>Total Expenses</span>
+                                <span className="summary-icon expense-icon">↘</span>
+                            </div>
+                            <h2>{formatCurrency(totals.expenses)}</h2>
+                            <p className="negative-text">Money spent</p>
+                        </div>
+
+                        <div className="summary-card">
+                            <div className="summary-card-top">
+                                <span>Net Savings</span>
+                                <span className="summary-icon savings-icon">◈</span>
+                            </div>
+                            <h2>{formatCurrency(totals.savings)}</h2>
+                            <p>Income minus expenses</p>
+                        </div>
                     </div>
 
-                    <div className="transaction-filters">
-                        <input
-                            type="text"
-                            placeholder="Search transactions..."
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                        />
-
-                        <select
-                            value={selectedCategory}
-                            onChange={(e) => setSelectedCategory(e.target.value)}
-                        >
-                            <option value="All">All Categories</option>
-                            {[...new Set(transactions.map((t) => t.category))].map(
-                                (category) => (
-                                    <option key={category} value={category}>
-                                        {category}
-                                    </option>
-                                )
-                            )}
-                        </select>
-
-                        <button className="add-btn" onClick={openAddForm}>
-                            + Add Transaction
-                        </button>
-                    </div>
-                </div>
-
-                <table>
-                    <thead>
-                    <tr>
-                        <th>Transaction</th>
-                        <th>Date</th>
-                        <th>Category</th>
-                        <th>Amount</th>
-                        <th>Status</th>
-                        <th>Action</th>
-                    </tr>
-                    </thead>
-
-                    <tbody>
-                    {filteredTransactions.length > 0 ? (
-                        filteredTransactions.map((transaction) => (
-                            <tr key={transaction.id}>
-                                <td>{transaction.title}</td>
-                                <td>
-                                    {new Date(`${transaction.date}T00:00:00`)
-                                        .toLocaleDateString('en-IN', {
-                                            day: '2-digit',
-                                            month: 'short',
-                                            year: 'numeric'
-                                        })}
-                                </td>
-                                <td>{transaction.category}</td>
-                                <td className={transaction.type === 'income' ? 'green' : 'red'}>
-                                    {transaction.type === 'income' ? '+' : '-'} ₹
-                                    {Number(transaction.amount).toLocaleString('en-IN')}
-                                </td>
-                                <td>
-                                    <span className="status">Completed</span>
-                                </td>
-                                <td>
-                                    <button
-                                        className="edit-btn"
-                                        onClick={() => handleEdit(transaction)}
-                                    >
-                                        Edit
-                                    </button>
-                                    <button
-                                        className="delete-btn"
-                                        onClick={() => handleDelete(transaction.id)}
-                                    >
-                                        Delete
-                                    </button>
-                                </td>
-                            </tr>
-                        ))
-                    ) : (
-                        <tr>
-                            <td colSpan="6" className="empty-state">
+                    <div className="dashboard-content-grid">
+                        <section className="dashboard-panel chart-panel">
+                            <div className="panel-heading">
                                 <div>
-                                    <h3>No transactions found</h3>
-                                    <p>Try a different search or category.</p>
+                                    <h2>Income vs Expenses</h2>
+                                    <p>Your last six months</p>
                                 </div>
-                            </td>
-                        </tr>
-                    )}
-                    </tbody>
-                </table>
-            </section>
-        </>
+                            </div>
+
+                            <div className="chart-container">
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <BarChart data={monthlyData} barGap={8}>
+                                        <CartesianGrid
+                                            strokeDasharray="3 3"
+                                            vertical={false}
+                                            stroke="#eae8f2"
+                                        />
+                                        <XAxis dataKey="month" axisLine={false} tickLine={false} />
+                                        <YAxis
+                                            axisLine={false}
+                                            tickLine={false}
+                                            tickFormatter={(value) =>
+                                                value >= 1000 ? `${value / 1000}k` : value
+                                            }
+                                        />
+                                        <Tooltip formatter={(value) => formatCurrency(value)} />
+                                        <Legend />
+                                        <Bar
+                                            dataKey="income"
+                                            name="Income"
+                                            fill="#6859d9"
+                                            radius={[5, 5, 0, 0]}
+                                        />
+                                        <Bar
+                                            dataKey="expenses"
+                                            name="Expenses"
+                                            fill="#e58b96"
+                                            radius={[5, 5, 0, 0]}
+                                        />
+                                    </BarChart>
+                                </ResponsiveContainer>
+                            </div>
+                        </section>
+
+                        <section className="dashboard-panel spending-panel">
+                            <div className="panel-heading">
+                                <div>
+                                    <h2>Monthly Spending</h2>
+                                    <p>Current month expenses</p>
+                                </div>
+                            </div>
+
+                            <div className="spending-amount">
+                                {formatCurrency(currentMonthExpenses)}
+                            </div>
+
+                            <div className="spending-progress">
+                                <div className="spending-progress-fill" />
+                            </div>
+
+                            <p className="spending-note">
+                                Total expenses recorded this month.
+                            </p>
+
+                            <div className="spending-stat">
+                                <span>Transactions</span>
+                                <strong>
+                                    {transactions.filter(
+                                        (item) => item.type?.toLowerCase() === 'expense'
+                                    ).length}
+                                </strong>
+                            </div>
+                        </section>
+                    </div>
+                </>
+            )}
+
+            {showModal && (
+                <TransactionModal
+                    onClose={() => setShowModal(false)}
+                    onSave={handleAddTransaction}
+                />
+            )}
+        </div>
     )
 }
 

@@ -1,83 +1,130 @@
 
 import { useState } from 'react'
+import { registerUser } from '../services/api'
 
-function Register({ onRegister, onSwitchToLogin }) {
+function Register({ onRegister, onLoginClick }) {
     const [name, setName] = useState('')
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
-    const [error, setError] = useState('')
     const [loading, setLoading] = useState(false)
+    const [error, setError] = useState('')
 
-    const handleRegister = async (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault()
         setError('')
+
+        if (password.length < 8) {
+            setError('Password must contain at least 8 characters.')
+            return
+        }
+
         setLoading(true)
 
         try {
-            const response = await fetch('http://localhost:8081/api/auth/register', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({ name, email, password })
-            })
+            const response = await registerUser({ name, email, password })
 
-            const data = await response.json()
-
-            if (!response.ok) {
-                throw new Error(data.message || 'Registration failed')
+            if (!response.token) {
+                throw new Error('Registration response did not contain a token.')
             }
 
-            onRegister(data)
+            onRegister(response)
         } catch (err) {
-            setError(err.message || 'Unable to register')
+            setError(err.message || 'Unable to register. Please try again.')
         } finally {
             setLoading(false)
         }
     }
 
     return (
-        <div className="auth-container">
-            <form className="auth-form" onSubmit={handleRegister}>
-                <h2>Create Account</h2>
-                <p>Start managing your money with SpendWise</p>
+        <div className="auth-page">
+            <section className="auth-visual">
+                <div className="auth-brand">
+                    <span className="brand-symbol">S</span>
+                    <span>SpendWise</span>
+                </div>
 
-                {error && <div className="auth-error">{error}</div>}
+                <div className="visual-content">
+                    <span className="visual-tag">START YOUR JOURNEY</span>
+                    <h1>Build better habits. Secure your future.</h1>
+                    <p>
+                        A clearer picture of your money leads to
+                        smarter decisions and a stronger financial future.
+                    </p>
 
-                <input
-                    type="text"
-                    placeholder="Full name"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    required
-                />
+                    <div className="visual-card">
+                        <div className="visual-card-top">
+                            <span>Your next chapter</span>
+                            <span>✦</span>
+                        </div>
+                        <div className="visual-balance">Start today.</div>
+                        <div className="visual-card-caption">
+                            Small steps make a big difference.
+                        </div>
+                        <div className="visual-bars">
+                            <span /><span /><span /><span /><span /><span /><span />
+                        </div>
+                    </div>
+                </div>
 
-                <input
-                    type="email"
-                    placeholder="Email address"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                />
+                <p className="visual-footer">Your finances, organized.</p>
+            </section>
 
-                <input
-                    type="password"
-                    placeholder="Password (minimum 8 characters)"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    minLength={8}
-                    required
-                />
+            <section className="auth-form-section">
+                <div className="auth-form-wrapper">
+                    <div className="mobile-brand">SpendWise<span>.</span></div>
 
-                <button type="submit" disabled={loading}>
-                    {loading ? 'Creating account...' : 'Register'}
-                </button>
+                    <span className="form-eyebrow">GET STARTED</span>
+                    <h2>Create your account</h2>
+                    <p className="form-description">
+                        Join SpendWise and take control of your finances.
+                    </p>
 
-                <p>
-                    Already have an account?{' '}
-                    <span onClick={onSwitchToLogin}>Login</span>
-                </p>
-            </form>
+                    <form onSubmit={handleSubmit}>
+                        <label htmlFor="name">Full name</label>
+                        <input
+                            id="name"
+                            type="text"
+                            placeholder="Your name"
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                            required
+                        />
+
+                        <label htmlFor="register-email">Email address</label>
+                        <input
+                            id="register-email"
+                            type="email"
+                            placeholder="you@example.com"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            required
+                        />
+
+                        <label htmlFor="register-password">Password</label>
+                        <input
+                            id="register-password"
+                            type="password"
+                            placeholder="At least 8 characters"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            minLength={8}
+                            required
+                        />
+
+                        {error && <p className="auth-error">{error}</p>}
+
+                        <button className="auth-submit" type="submit" disabled={loading}>
+                            {loading ? 'Creating account...' : 'Create Account'}
+                            <span>→</span>
+                        </button>
+                    </form>
+
+                    <p className="auth-switch">
+                        Already have an account?
+                        <button onClick={onLoginClick}>Sign in</button>
+                    </p>
+                </div>
+            </section>
         </div>
     )
 }
