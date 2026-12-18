@@ -22,6 +22,14 @@ public class User {
 
     private String role = "USER";
 
+    private String currency = "INR";
+
+    private String theme = "light";
+
+    private boolean emailNotifications = false;
+
+    private boolean budgetAlerts = true;
+
     public User() {
     }
 
@@ -63,5 +71,37 @@ public class User {
 
     public void setRole(String role) {
         this.role = role;
+    }
+
+    public String getCurrency() {
+        return currency;
+    }
+
+    public void setCurrency(String currency) {
+        this.currency = currency;
+    }
+
+    public String getTheme() {
+        return theme;
+    }
+
+    public void setTheme(String theme) {
+        this.theme = theme;
+    }
+
+    public boolean isEmailNotifications() {
+        return emailNotifications;
+    }
+
+    public void setEmailNotifications(boolean emailNotifications) {
+        this.emailNotifications = emailNotifications;
+    }
+
+    public boolean isBudgetAlerts() {
+        return budgetAlerts;
+    }
+
+    public void setBudgetAlerts(boolean budgetAlerts) {
+        this.budgetAlerts = budgetAlerts;
     }
 }

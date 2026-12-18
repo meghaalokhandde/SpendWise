@@ -1,30 +1,27 @@
 
-function Navbar({ currentUser, activePage }) {
-    const pageTitles = {
-        dashboard: 'Dashboard',
-        transactions: 'Transactions',
-        budget: 'Budgets',
-        savings: 'Savings Goals',
-        reports: 'Reports',
-        settings: 'Settings'
-    }
-
+function Navbar({ activePage, theme, onToggleTheme, onToggleSidebar }) {
     return (
-        <header className="topbar">
-            <div>
-                <h1>{pageTitles[activePage] || 'Dashboard'}</h1>
-                <p>Welcome back! Here's your financial overview.</p>
+        <header className="navbar">
+            <div className="navbar-left">
+                <button className="mobile-menu-button" onClick={onToggleSidebar}>
+                    ☰
+                </button>
+                <div>
+                    <h3>{activePage}</h3>
+                    <p>Welcome to your financial workspace</p>
+                </div>
             </div>
 
-            <div className="profile">
-                <span>🔔</span>
-                <div className="avatar">
-                    {(currentUser?.name || 'U').charAt(0).toUpperCase()}
-                </div>
-                <div>
-                    <strong>{currentUser?.name || 'User'}</strong>
-                    <small>Personal Account</small>
-                </div>
+            <div className="navbar-right">
+                <button
+                    className="theme-toggle"
+                    onClick={onToggleTheme}
+                    title="Toggle theme"
+                >
+                    {theme === 'light' ? '☾' : '☀'}
+                </button>
+
+                <div className="profile-avatar">U</div>
             </div>
         </header>
     )
