@@ -22,12 +22,16 @@ public class User {
 
     private String role = "USER";
 
+    @Column(nullable = false)
     private String currency = "INR";
 
+    @Column(nullable = false)
     private String theme = "light";
 
+    @Column(nullable = false)
     private boolean emailNotifications = false;
 
+    @Column(nullable = false)
     private boolean budgetAlerts = true;
 
     public User() {

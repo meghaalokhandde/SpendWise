@@ -1,4 +1,5 @@
-import { useState } from 'react'
+
+import { useEffect, useState } from 'react'
 import './App.css'
 import Login from './pages/Login'
 import Register from './pages/Register'
@@ -10,6 +11,8 @@ import Budgets from './pages/Budgets'
 import Savings from './pages/Savings'
 import Reports from './pages/Reports'
 import Settings from './pages/Settings'
+import { apiRequest } from './services/api'
+import { CurrencyProvider } from './context/CurrencyContext'
 
 function App() {
     const [token, setToken] = useState(localStorage.getItem('token'))
@@ -20,6 +23,38 @@ function App() {
     const [theme, setTheme] = useState(
         localStorage.getItem('spendwiseTheme') || 'light'
     )
+
+    const [currency, setCurrency] = useState(
+        JSON.parse(localStorage.getItem('spendwisePreferences') || '{}').currency || 'INR'
+    )
+
+    useEffect(() => {
+        if (!token) return
+
+        async function loadPreferences() {
+            try {
+                const data = await apiRequest('/settings')
+
+                if (data.currency) {
+                    setCurrency(data.currency)
+                }
+
+                if (data.theme) {
+                    setTheme(data.theme)
+                    localStorage.setItem('spendWiseTheme', data.theme)
+                }
+
+                localStorage.setItem(
+                    'spendwisePreferences',
+                    JSON.stringify(data)
+                )
+            } catch (error) {
+                console.error('Unable to load user preferences:', error)
+            }
+        }
+
+        loadPreferences()
+    }, [token])
 
     const handleLogin = (response) => {
         localStorage.setItem('token', response.token)
@@ -48,10 +83,16 @@ function App() {
         setActivePage('Dashboard')
     }
 
-    const toggleTheme = () => {
-        const newTheme = theme === 'light' ? 'dark' : 'light'
+    const toggleTheme = (requestedTheme) => {
+        const newTheme = requestedTheme ||
+            (theme === 'light' ? 'dark' : 'light')
+
         setTheme(newTheme)
-        localStorage.setItem('spendwiseTheme', newTheme)
+        localStorage.setItem('spendWiseTheme', newTheme)
+    }
+
+    const updateCurrency = (newCurrency) => {
+        setCurrency(newCurrency)
     }
 
     if (!token) {
@@ -69,50 +110,53 @@ function App() {
     }
 
     return (
-        <div className={`app-container ${theme}-theme`}>
-            <Sidebar
-                activePage={activePage}
-                setActivePage={setActivePage}
-                collapsed={collapsed}
-                setCollapsed={setCollapsed}
-                onLogout={handleLogout}
-            />
-
-            <div className="main-section">
-                <Navbar
+        <CurrencyProvider currency={currency}>
+            <div className={`app-container ${theme}-theme`}>
+                <Sidebar
                     activePage={activePage}
-                    theme={theme}
-                    onToggleTheme={toggleTheme}
+                    setActivePage={setActivePage}
+                    collapsed={collapsed}
+                    setCollapsed={setCollapsed}
                     onLogout={handleLogout}
-                    onToggleSidebar={() => setCollapsed(!collapsed)}
                 />
 
-                <main className="page-content">
-                    {activePage === 'Dashboard' ? (
-                        <Dashboard />
-                    ) : activePage === 'Transactions' ? (
-                        <Transactions />
-                    ) : activePage === 'Budgets' ? (
-                        <Budgets />
-                    ) : activePage === 'Savings' ? (
-                        <Savings />
-                    ) : activePage === 'Reports' ? (
-                        <Reports />
-                    ) : activePage === 'Settings' ? (
-                        <Settings
-                            theme={theme}
-                            onToggleTheme={toggleTheme}
-                            onLogout={handleLogout}
-                        />
-                    ) : (
-                        <div className="dashboard-panel">
-                            <h2>{activePage}</h2>
-                            <p>This page is coming soon.</p>
-                        </div>
-                    )}
-                </main>
+                <div className="main-section">
+                    <Navbar
+                        activePage={activePage}
+                        theme={theme}
+                        onToggleTheme={toggleTheme}
+                        onLogout={handleLogout}
+                        onToggleSidebar={() => setCollapsed(!collapsed)}
+                    />
+
+                    <main className="page-content">
+                        {activePage === 'Dashboard' ? (
+                            <Dashboard />
+                        ) : activePage === 'Transactions' ? (
+                            <Transactions />
+                        ) : activePage === 'Budgets' ? (
+                            <Budgets />
+                        ) : activePage === 'Savings' ? (
+                            <Savings />
+                        ) : activePage === 'Reports' ? (
+                            <Reports />
+                        ) : activePage === 'Settings' ? (
+                            <Settings
+                                theme={theme}
+                                onToggleTheme={toggleTheme}
+                                onCurrencyChange={updateCurrency}
+                                onLogout={handleLogout}
+                            />
+                        ) : (
+                            <div className="dashboard-panel">
+                                <h2>{activePage}</h2>
+                                <p>This page is coming soon.</p>
+                            </div>
+                        )}
+                    </main>
+                </div>
             </div>
-        </div>
+        </CurrencyProvider>
     )
 }
 

@@ -1,4 +1,3 @@
-
 package com.spendwise.controller;
 
 import com.spendwise.service.SettingsService;
@@ -25,28 +24,27 @@ public class SettingsController {
 
     @PutMapping("/profile")
     public Map<String, Object> updateProfile(
-            @RequestBody Map<String, Object> data,
-            Principal principal) {
+            Principal principal,
+            @RequestBody Map<String, String> request) {
 
-        return settingsService.updateProfile(principal.getName(), data);
+        return settingsService.updateProfile(principal.getName(), request);
     }
 
     @PutMapping("/preferences")
     public Map<String, Object> updatePreferences(
-            @RequestBody Map<String, Object> data,
-            Principal principal) {
+            Principal principal,
+            @RequestBody Map<String, Object> request) {
 
-        return settingsService.updatePreferences(principal.getName(), data);
+        return settingsService.updatePreferences(principal.getName(), request);
     }
 
     @PutMapping("/password")
     public Map<String, String> changePassword(
-            @RequestBody Map<String, String> data,
-            Principal principal) {
+            Principal principal,
+            @RequestBody Map<String, String> request) {
 
-        String message = settingsService.changePassword(
-                principal.getName(), data);
+        settingsService.changePassword(principal.getName(), request);
 
-        return Map.of("message", message);
+        return Map.of("message", "Password changed successfully");
     }
 }

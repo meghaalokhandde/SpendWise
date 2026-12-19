@@ -1,375 +1,402 @@
 
 import { useEffect, useState } from 'react'
-
-const PREFERENCES_KEY = 'spendwisePreferences'
+import { apiRequest } from '../services/api'
 
 function getStoredUser() {
     try {
-        return JSON.parse(localStorage.getItem('user')) || {}
-    } catch {
-        return {}
-    }
-}
-
-function getStoredPreferences() {
-    try {
-        return JSON.parse(localStorage.getItem(PREFERENCES_KEY)) || {}
+        return JSON.parse(localStorage.getItem('user') || '{}')
     } catch {
         return {}
     }
 }
 
 function Settings({ theme = 'light', onToggleTheme, onLogout }) {
-    const [user, setUser] = useState(getStoredUser)
-
-    const [preferences, setPreferences] = useState(() => ({
+    const [settings, setSettings] = useState({
+        name: '',
+        email: '',
         currency: 'INR',
-        emailNotifications: true,
-        budgetAlerts: true,
-        ...getStoredPreferences()
-    }))
+        theme: theme,
+        emailNotifications: false,
+        budgetAlerts: true
+    })
 
-    const [name, setName] = useState(user.name || '')
-    const [profileMessage, setProfileMessage] = useState('')
-    const [activeSection, setActiveSection] = useState('profile')
+    const [passwords, setPasswords] = useState({
+        currentPassword: '',
+        newPassword: '',
+        confirmPassword: ''
+    })
+
+    const [loading, setLoading] = useState(true)
+    const [savingProfile, setSavingProfile] = useState(false)
+    const [savingPreferences, setSavingPreferences] = useState(false)
+    const [savingPassword, setSavingPassword] = useState(false)
+    const [message, setMessage] = useState(null)
 
     useEffect(() => {
-        localStorage.setItem(PREFERENCES_KEY, JSON.stringify(preferences))
-    }, [preferences])
+        const loadSettings = async () => {
+            try {
+                const data = await apiRequest('/settings')
 
-    const saveProfile = (e) => {
-        e.preventDefault()
+                setSettings({
+                    name: data.name || '',
+                    email: data.email || '',
+                    currency: data.currency || 'INR',
+                    theme: data.theme || theme,
+                    emailNotifications: data.emailNotifications ?? false,
+                    budgetAlerts: data.budgetAlerts ?? true
+                })
 
-        const updatedUser = {
-            ...user,
-            name: name.trim()
+                // Apply the saved backend theme if it differs from the current theme.
+                if (data.theme && data.theme !== theme) {
+                    onToggleTheme?.()
+                }
+            } catch (error) {
+                setMessage({
+                    type: 'error',
+                    text: error.message || 'Could not load settings.'
+                })
+            } finally {
+                setLoading(false)
+            }
         }
 
-        localStorage.setItem('user', JSON.stringify(updatedUser))
-        setUser(updatedUser)
-        setProfileMessage('Display name saved on this browser.')
+        loadSettings()
+    }, [])
+
+    const showMessage = (type, text) => {
+        setMessage({ type, text })
     }
 
-    const updatePreference = (key, value) => {
-        setPreferences((previous) => ({
-            ...previous,
-            [key]: value
+    const handleProfileChange = (e) => {
+        const { name, value } = e.target
+
+        setSettings(prev => ({
+            ...prev,
+            [name]: value
         }))
     }
 
-    const handleLogout = () => {
-        const confirmed = window.confirm(
-            'Are you sure you want to log out of SpendWise?'
-        )
+    const handleSaveProfile = async (e) => {
+        e.preventDefault()
+        setSavingProfile(true)
+        setMessage(null)
 
-        if (confirmed && onLogout) {
-            onLogout()
+        try {
+            const data = await apiRequest('/settings/profile', {
+                method: 'PUT',
+                body: JSON.stringify({
+                    name: settings.name
+                })
+            })
+
+            setSettings(prev => ({
+                ...prev,
+                name: data.name || prev.name
+            }))
+
+            const storedUser = getStoredUser()
+
+            localStorage.setItem('user', JSON.stringify({
+                ...storedUser,
+                name: data.name || settings.name,
+                email: data.email || settings.email
+            }))
+
+            showMessage('success', 'Profile updated successfully.')
+        } catch (error) {
+            showMessage('error', error.message)
+        } finally {
+            setSavingProfile(false)
         }
     }
 
-    const sections = [
-        { id: 'profile', label: 'Profile', icon: '◉' },
-        { id: 'appearance', label: 'Appearance', icon: '◐' },
-        { id: 'preferences', label: 'Preferences', icon: '⚙' },
-        { id: 'security', label: 'Security', icon: '⌑' }
-    ]
+    const handlePreferenceChange = (e) => {
+        const { name, value, type, checked } = e.target
+
+        setSettings(prev => ({
+            ...prev,
+            [name]: type === 'checkbox' ? checked : value
+        }))
+    }
+
+    const handleSavePreferences = async (e) => {
+        e.preventDefault()
+        setSavingPreferences(true)
+        setMessage(null)
+
+        try {
+            const data = await apiRequest('/settings/preferences', {
+                method: 'PUT',
+                body: JSON.stringify({
+                    currency: settings.currency,
+                    theme: settings.theme,
+                    emailNotifications: settings.emailNotifications,
+                    budgetAlerts: settings.budgetAlerts
+                })
+            })
+
+            setSettings(prev => ({
+                ...prev,
+                ...data
+            }))
+
+            if (data.theme && data.theme !== theme) {
+                onToggleTheme?.()
+            }
+
+            showMessage('success', 'Preferences saved successfully.')
+        } catch (error) {
+            showMessage('error', error.message)
+        } finally {
+            setSavingPreferences(false)
+        }
+    }
+
+    const handlePasswordInput = (e) => {
+        const { name, value } = e.target
+
+        setPasswords(prev => ({
+            ...prev,
+            [name]: value
+        }))
+    }
+
+    const handleChangePassword = async (e) => {
+        e.preventDefault()
+        setMessage(null)
+
+        if (passwords.newPassword.length < 8) {
+            showMessage('error', 'New password must be at least 8 characters.')
+            return
+        }
+
+        if (passwords.newPassword !== passwords.confirmPassword) {
+            showMessage('error', 'New passwords do not match.')
+            return
+        }
+
+        setSavingPassword(true)
+
+        try {
+            const data = await apiRequest('/settings/password', {
+                method: 'PUT',
+                body: JSON.stringify(passwords)
+            })
+
+            setPasswords({
+                currentPassword: '',
+                newPassword: '',
+                confirmPassword: ''
+            })
+
+            showMessage('success', data.message || 'Password changed successfully.')
+        } catch (error) {
+            showMessage('error', error.message)
+        } finally {
+            setSavingPassword(false)
+        }
+    }
+
+    if (loading) {
+        return (
+            <div className="settings-page">
+                <div className="settings-section">
+                    <p>Loading settings...</p>
+                </div>
+            </div>
+        )
+    }
 
     return (
         <div className="settings-page">
-            <div className="dashboard-heading">
-                <div>
-                    <span className="form-eyebrow">PERSONALIZE YOUR EXPERIENCE</span>
-                    <h1>Settings</h1>
-                    <p>Manage your account and customize SpendWise.</p>
-                </div>
+            <div className="settings-header">
+                <h2>Settings</h2>
+                <p>Manage your profile, preferences and account security.</p>
             </div>
 
-            <div className="settings-layout">
-                <aside className="settings-navigation">
-                    <div className="settings-user-card">
-                        <div className="settings-avatar">
-                            {(user.name || user.email || 'U').charAt(0).toUpperCase()}
-                        </div>
-                        <div>
-                            <strong>{user.name || 'SpendWise User'}</strong>
-                            <span>{user.email || 'Account email unavailable'}</span>
-                        </div>
-                    </div>
-
-                    <div className="settings-nav-items">
-                        {sections.map((section) => (
-                            <button
-                                key={section.id}
-                                className={`settings-nav-button ${
-                                    activeSection === section.id ? 'active' : ''
-                                }`}
-                                onClick={() => setActiveSection(section.id)}
-                            >
-                                <span>{section.icon}</span>
-                                {section.label}
-                                <span className="settings-nav-arrow">›</span>
-                            </button>
-                        ))}
-                    </div>
-                </aside>
-
-                <div className="settings-content">
-
-                    {activeSection === 'profile' && (
-                        <section className="settings-panel">
-                            <div className="settings-panel-heading">
-                                <div>
-                                    <h2>Profile Information</h2>
-                                    <p>View and manage your personal account details.</p>
-                                </div>
-                                <span className="settings-section-icon">◉</span>
-                            </div>
-
-                            <form onSubmit={saveProfile} className="settings-form">
-                                <div className="settings-profile-preview">
-                                    <div className="settings-avatar large">
-                                        {(name || user.email || 'U').charAt(0).toUpperCase()}
-                                    </div>
-                                    <div>
-                                        <strong>{name || 'Your Name'}</strong>
-                                        <span>SpendWise Account</span>
-                                    </div>
-                                </div>
-
-                                <div className="settings-field">
-                                    <label htmlFor="settings-name">Full Name</label>
-                                    <input
-                                        id="settings-name"
-                                        value={name}
-                                        onChange={(e) => {
-                                            setName(e.target.value)
-                                            setProfileMessage('')
-                                        }}
-                                        placeholder="Enter your name"
-                                        required
-                                    />
-                                </div>
-
-                                <div className="settings-field">
-                                    <label htmlFor="settings-email">Email Address</label>
-                                    <input
-                                        id="settings-email"
-                                        value={user.email || ''}
-                                        type="email"
-                                        readOnly
-                                        placeholder="Email not available"
-                                    />
-                                    <small>Email is linked to your registered account.</small>
-                                </div>
-
-                                {profileMessage && (
-                                    <p className="settings-success-message">
-                                        {profileMessage}
-                                    </p>
-                                )}
-
-                                <button type="submit" className="primary-button">
-                                    Save Display Name
-                                </button>
-
-                                <p className="settings-note">
-                                    Your display name is currently saved only in this browser.
-                                    It does not update your backend account profile.
-                                </p>
-                            </form>
-                        </section>
-                    )}
-
-                    {activeSection === 'appearance' && (
-                        <section className="settings-panel">
-                            <div className="settings-panel-heading">
-                                <div>
-                                    <h2>Appearance</h2>
-                                    <p>Choose how SpendWise looks on your device.</p>
-                                </div>
-                                <span className="settings-section-icon">◐</span>
-                            </div>
-
-                            <div className="settings-option-row">
-                                <div>
-                                    <strong>Dark Mode</strong>
-                                    <p>Use a darker appearance for the application.</p>
-                                </div>
-
-                                <button
-                                    type="button"
-                                    className={`settings-switch ${
-                                        theme === 'dark' ? 'enabled' : ''
-                                    }`}
-                                    onClick={onToggleTheme}
-                                    aria-label="Toggle dark mode"
-                                    aria-pressed={theme === 'dark'}
-                                >
-                                    <span />
-                                </button>
-                            </div>
-
-                            <div className="settings-theme-preview">
-                                <div className={`theme-preview-card ${theme === 'dark' ? 'dark' : ''}`}>
-                                    <div className="theme-preview-sidebar" />
-                                    <div className="theme-preview-main">
-                                        <div className="theme-preview-line" />
-                                        <div className="theme-preview-boxes">
-                                            <span />
-                                            <span />
-                                        </div>
-                                        <div className="theme-preview-line short" />
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <strong>{theme === 'dark' ? 'Dark theme active' : 'Light theme active'}</strong>
-                                    <p>Your selection applies across the application.</p>
-                                </div>
-                            </div>
-                        </section>
-                    )}
-
-                    {activeSection === 'preferences' && (
-                        <section className="settings-panel">
-                            <div className="settings-panel-heading">
-                                <div>
-                                    <h2>Preferences</h2>
-                                    <p>Customize your financial tracking experience.</p>
-                                </div>
-                                <span className="settings-section-icon">⚙</span>
-                            </div>
-
-                            <div className="settings-field">
-                                <label htmlFor="settings-currency">Display Currency</label>
-                                <select
-                                    id="settings-currency"
-                                    value={preferences.currency}
-                                    onChange={(e) =>
-                                        updatePreference('currency', e.target.value)
-                                    }
-                                >
-                                    <option value="INR">Indian Rupee (₹ INR)</option>
-                                    <option value="USD">US Dollar ($ USD)</option>
-                                    <option value="EUR">Euro (€ EUR)</option>
-                                    <option value="GBP">British Pound (£ GBP)</option>
-                                </select>
-                                <small>
-                                    This preference is saved locally. Existing pages currently
-                                    display amounts in INR.
-                                </small>
-                            </div>
-
-                            <div className="settings-divider" />
-
-                            <h3 className="settings-subheading">Notifications</h3>
-
-                            <div className="settings-option-row">
-                                <div>
-                                    <strong>Email Notifications</strong>
-                                    <p>Preference for receiving account-related updates.</p>
-                                </div>
-                                <button
-                                    type="button"
-                                    className={`settings-switch ${
-                                        preferences.emailNotifications ? 'enabled' : ''
-                                    }`}
-                                    onClick={() =>
-                                        updatePreference(
-                                            'emailNotifications',
-                                            !preferences.emailNotifications
-                                        )
-                                    }
-                                    aria-label="Toggle email notifications"
-                                    aria-pressed={preferences.emailNotifications}
-                                >
-                                    <span />
-                                </button>
-                            </div>
-
-                            <div className="settings-option-row">
-                                <div>
-                                    <strong>Budget Alerts</strong>
-                                    <p>Preference for reminders about your budget limits.</p>
-                                </div>
-                                <button
-                                    type="button"
-                                    className={`settings-switch ${
-                                        preferences.budgetAlerts ? 'enabled' : ''
-                                    }`}
-                                    onClick={() =>
-                                        updatePreference(
-                                            'budgetAlerts',
-                                            !preferences.budgetAlerts
-                                        )
-                                    }
-                                    aria-label="Toggle budget alerts"
-                                    aria-pressed={preferences.budgetAlerts}
-                                >
-                                    <span />
-                                </button>
-                            </div>
-
-                            <p className="settings-note">
-                                These notification switches save your preferences locally.
-                                Actual email and push notifications are not connected yet.
-                            </p>
-                        </section>
-                    )}
-
-                    {activeSection === 'security' && (
-                        <section className="settings-panel">
-                            <div className="settings-panel-heading">
-                                <div>
-                                    <h2>Security & Account</h2>
-                                    <p>Manage your current SpendWise session.</p>
-                                </div>
-                                <span className="settings-section-icon">⌑</span>
-                            </div>
-
-                            <div className="settings-security-card">
-                                <div className="security-status-dot" />
-                                <div>
-                                    <strong>Account session active</strong>
-                                    <p>You are currently logged in to SpendWise.</p>
-                                </div>
-                            </div>
-
-                            <div className="settings-security-detail">
-                                <span>Account Email</span>
-                                <strong>{user.email || 'Not available'}</strong>
-                            </div>
-
-                            <div className="settings-security-detail">
-                                <span>Authentication</span>
-                                <strong>JWT Token</strong>
-                            </div>
-
-                            <div className="settings-divider" />
-
-                            <div className="settings-logout-row">
-                                <div>
-                                    <strong>Log out of SpendWise</strong>
-                                    <p>End your current account session on this device.</p>
-                                </div>
-                                <button
-                                    type="button"
-                                    className="settings-logout-button"
-                                    onClick={handleLogout}
-                                >
-                                    Log Out
-                                </button>
-                            </div>
-
-                            <p className="settings-note">
-                                Password changes are not available here because the backend
-                                does not currently provide a password-update API.
-                            </p>
-                        </section>
-                    )}
-
+            {message && (
+                <div className={`settings-message ${message.type}`}>
+                    {message.text}
                 </div>
-            </div>
+            )}
+
+            {/* Profile */}
+            <section className="settings-section">
+                <h3>Profile Information</h3>
+                <p>Update your personal account information.</p>
+
+                <form onSubmit={handleSaveProfile}>
+                    <div className="settings-form-group">
+                        <label htmlFor="settings-name">Full Name</label>
+                        <input
+                            id="settings-name"
+                            name="name"
+                            type="text"
+                            value={settings.name}
+                            onChange={handleProfileChange}
+                            required
+                        />
+                    </div>
+
+                    <div className="settings-form-group">
+                        <label htmlFor="settings-email">Email Address</label>
+                        <input
+                            id="settings-email"
+                            type="email"
+                            value={settings.email}
+                            readOnly
+                        />
+                    </div>
+
+                    <button
+                        className="settings-save-btn"
+                        type="submit"
+                        disabled={savingProfile}
+                    >
+                        {savingProfile ? 'Saving...' : 'Save Profile'}
+                    </button>
+                </form>
+            </section>
+
+            {/* Preferences */}
+            <section className="settings-section">
+                <h3>Preferences</h3>
+                <p>Customize how SpendWise works for you.</p>
+
+                <form onSubmit={handleSavePreferences}>
+                    <div className="settings-form-group">
+                        <label htmlFor="settings-currency">Currency</label>
+                        <select
+                            id="settings-currency"
+                            name="currency"
+                            value={settings.currency}
+                            onChange={handlePreferenceChange}
+                        >
+                            <option value="INR">Indian Rupee (₹)</option>
+                            <option value="USD">US Dollar ($)</option>
+                            <option value="EUR">Euro (€)</option>
+                            <option value="GBP">British Pound (£)</option>
+                        </select>
+                    </div>
+
+                    <div className="settings-form-group">
+                        <label htmlFor="settings-theme">Appearance</label>
+                        <select
+                            id="settings-theme"
+                            name="theme"
+                            value={settings.theme}
+                            onChange={handlePreferenceChange}
+                        >
+                            <option value="light">Light Mode</option>
+                            <option value="dark">Dark Mode</option>
+                        </select>
+                    </div>
+
+                    <div className="settings-form-group">
+                        <label>
+                            <input
+                                type="checkbox"
+                                name="emailNotifications"
+                                checked={settings.emailNotifications}
+                                onChange={handlePreferenceChange}
+                            />
+                            Email Notifications
+                        </label>
+                    </div>
+
+                    <div className="settings-form-group">
+                        <label>
+                            <input
+                                type="checkbox"
+                                name="budgetAlerts"
+                                checked={settings.budgetAlerts}
+                                onChange={handlePreferenceChange}
+                            />
+                            Budget Alerts
+                        </label>
+                    </div>
+
+                    <button
+                        className="settings-save-btn"
+                        type="submit"
+                        disabled={savingPreferences}
+                    >
+                        {savingPreferences ? 'Saving...' : 'Save Preferences'}
+                    </button>
+                </form>
+            </section>
+
+            {/* Security */}
+            <section className="settings-section">
+                <h3>Change Password</h3>
+                <p>Keep your account secure with a strong password.</p>
+
+                <form onSubmit={handleChangePassword}>
+                    <div className="settings-form-group">
+                        <label htmlFor="current-password">Current Password</label>
+                        <input
+                            id="current-password"
+                            name="currentPassword"
+                            type="password"
+                            value={passwords.currentPassword}
+                            onChange={handlePasswordInput}
+                            required
+                        />
+                    </div>
+
+                    <div className="settings-form-group">
+                        <label htmlFor="new-password">New Password</label>
+                        <input
+                            id="new-password"
+                            name="newPassword"
+                            type="password"
+                            minLength="8"
+                            value={passwords.newPassword}
+                            onChange={handlePasswordInput}
+                            required
+                        />
+                    </div>
+
+                    <div className="settings-form-group">
+                        <label htmlFor="confirm-password">Confirm New Password</label>
+                        <input
+                            id="confirm-password"
+                            name="confirmPassword"
+                            type="password"
+                            minLength="8"
+                            value={passwords.confirmPassword}
+                            onChange={handlePasswordInput}
+                            required
+                        />
+                    </div>
+
+                    <button
+                        className="settings-save-btn"
+                        type="submit"
+                        disabled={savingPassword}
+                    >
+                        {savingPassword ? 'Updating...' : 'Change Password'}
+                    </button>
+                </form>
+            </section>
+
+            {/* Account */}
+            <section className="settings-section">
+                <h3>Account</h3>
+                <p>Sign out of your SpendWise account.</p>
+
+                <button
+                    className="settings-logout-btn"
+                    type="button"
+                    onClick={() => {
+                        if (window.confirm('Are you sure you want to logout?')) {
+                            onLogout?.()
+                        }
+                    }}
+                >
+                    Logout
+                </button>
+            </section>
         </div>
     )
 }

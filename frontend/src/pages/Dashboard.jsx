@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from 'react'
 import {
     ResponsiveContainer,
@@ -10,15 +9,12 @@ import {
     Tooltip,
     Legend
 } from 'recharts'
-
 import { apiRequest } from '../services/api'
-import TransactionModal from '../components/TransactionModal'
 
 function Dashboard() {
     const [transactions, setTransactions] = useState([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
-    const [showModal, setShowModal] = useState(false)
 
     const loadTransactions = async () => {
         try {
@@ -108,15 +104,6 @@ function Dashboard() {
             .reduce((sum, item) => sum + Number(item.amount || 0), 0)
     }, [transactions])
 
-    const handleAddTransaction = async (transaction) => {
-        await apiRequest('/transactions', {
-            method: 'POST',
-            body: JSON.stringify(transaction)
-        })
-
-        await loadTransactions()
-    }
-
     const formatCurrency = (amount) =>
         new Intl.NumberFormat('en-IN', {
             style: 'currency',
@@ -136,13 +123,6 @@ function Dashboard() {
                     <h1>Overview</h1>
                     <p>Here's what's happening with your finances.</p>
                 </div>
-
-                <button
-                    className="primary-button"
-                    onClick={() => setShowModal(true)}
-                >
-                    + Add Transaction
-                </button>
             </div>
 
             {error && (
@@ -269,13 +249,6 @@ function Dashboard() {
                         </section>
                     </div>
                 </>
-            )}
-
-            {showModal && (
-                <TransactionModal
-                    onClose={() => setShowModal(false)}
-                    onSave={handleAddTransaction}
-                />
             )}
         </div>
     )
