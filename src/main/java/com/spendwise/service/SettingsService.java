@@ -4,7 +4,7 @@ import com.spendwise.entity.User;
 import com.spendwise.repository.UserRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -26,16 +26,19 @@ public class SettingsService {
     }
 
     public Map<String, Object> getSettings(String email) {
-        User user = getUser(email);
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
 
-        return Map.of(
-                "name", user.getName(),
-                "email", user.getEmail(),
-                "currency", user.getCurrency(),
-                "theme", user.getTheme(),
-                "emailNotifications", user.isEmailNotifications(),
-                "budgetAlerts", user.isBudgetAlerts()
-        );
+        Map<String, Object> settings = new HashMap<>();
+
+        settings.put("name", user.getName() == null ? "" : user.getName());
+        settings.put("email", user.getEmail());
+        settings.put("currency", user.getCurrency() == null ? "INR" : user.getCurrency());
+        settings.put("theme", user.getTheme() == null ? "light" : user.getTheme());
+        settings.put("emailNotifications", user.isEmailNotifications());
+        settings.put("budgetAlerts", user.isBudgetAlerts());
+
+        return settings;
     }
 
     public Map<String, Object> updateProfile(

@@ -15,17 +15,26 @@ import { apiRequest } from './services/api'
 import { CurrencyProvider } from './context/CurrencyContext'
 
 function App() {
-    const [token, setToken] = useState(localStorage.getItem('token'))
+    const [token, setToken] = useState(sessionStorage.getItem('token'))
     const [showRegister, setShowRegister] = useState(false)
     const [activePage, setActivePage] = useState('Dashboard')
     const [collapsed, setCollapsed] = useState(false)
 
+    const [userName, setUserName] = useState(() => {
+        try {
+            const user = JSON.parse(sessionStorage.getItem('user') || '{}')
+            return user.name || user.fullName || ''
+        } catch {
+            return ''
+        }
+    })
+
     const [theme, setTheme] = useState(
-        localStorage.getItem('spendwiseTheme') || 'light'
+        sessionStorage.getItem('spendwiseTheme') || 'light'
     )
 
     const [currency, setCurrency] = useState(
-        JSON.parse(localStorage.getItem('spendwisePreferences') || '{}').currency || 'INR'
+        JSON.parse(sessionStorage.getItem('spendwisePreferences') || '{}').currency || 'INR'
     )
 
     useEffect(() => {
@@ -35,16 +44,20 @@ function App() {
             try {
                 const data = await apiRequest('/settings')
 
+                if (data.name) {
+                    setUserName(data.name)
+                }
+
                 if (data.currency) {
                     setCurrency(data.currency)
                 }
 
                 if (data.theme) {
                     setTheme(data.theme)
-                    localStorage.setItem('spendWiseTheme', data.theme)
+                    sessionStorage.setItem('spendWiseTheme', data.theme)
                 }
 
-                localStorage.setItem(
+                sessionStorage.setItem(
                     'spendwisePreferences',
                     JSON.stringify(data)
                 )
@@ -57,28 +70,34 @@ function App() {
     }, [token])
 
     const handleLogin = (response) => {
-        localStorage.setItem('token', response.token)
+        sessionStorage.setItem('token', response.token)
 
         if (response.user) {
-            localStorage.setItem('user', JSON.stringify(response.user))
+            sessionStorage.setItem('user', JSON.stringify(response.user))
+            setUserName(response.user.name || response.user.fullName || '')
         }
 
         setToken(response.token)
     }
 
     const handleRegister = (response) => {
-        localStorage.setItem('token', response.token)
+        sessionStorage.setItem('token', response.token)
 
         if (response.user) {
-            localStorage.setItem('user', JSON.stringify(response.user))
+            sessionStorage.setItem('user', JSON.stringify(response.user))
+            setUserName(response.user.name || response.user.fullName || '')
         }
 
         setToken(response.token)
     }
 
     const handleLogout = () => {
+        sessionStorage.removeItem('token')
+        sessionStorage.removeItem('user')
         localStorage.removeItem('token')
         localStorage.removeItem('user')
+
+        setUserName('')
         setToken(null)
         setActivePage('Dashboard')
     }
@@ -88,7 +107,7 @@ function App() {
             (theme === 'light' ? 'dark' : 'light')
 
         setTheme(newTheme)
-        localStorage.setItem('spendWiseTheme', newTheme)
+        sessionStorage.setItem('spendWiseTheme', newTheme)
     }
 
     const updateCurrency = (newCurrency) => {
@@ -125,8 +144,9 @@ function App() {
                         activePage={activePage}
                         theme={theme}
                         onToggleTheme={toggleTheme}
-                        onLogout={handleLogout}
                         onToggleSidebar={() => setCollapsed(!collapsed)}
+                        userName={userName}
+                        onOpenProfile={() => setActivePage('Settings')}
                     />
 
                     <main className="page-content">
@@ -146,6 +166,7 @@ function App() {
                                 onToggleTheme={toggleTheme}
                                 onCurrencyChange={updateCurrency}
                                 onLogout={handleLogout}
+                                onProfileUpdate={setUserName}
                             />
                         ) : (
                             <div className="dashboard-panel">

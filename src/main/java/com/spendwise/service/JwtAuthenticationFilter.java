@@ -70,6 +70,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 }
             }
         } catch (Exception exception) {
+            System.err.println("========== JWT AUTHENTICATION ERROR ==========");
+            exception.printStackTrace();
             SecurityContextHolder.clearContext();
         }
 

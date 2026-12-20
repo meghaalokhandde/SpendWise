@@ -2,7 +2,7 @@
 const API_BASE_URL = 'http://localhost:8081/api'
 
 export async function apiRequest(endpoint, options = {}) {
-    const token = localStorage.getItem('token')
+    const token = sessionStorage.getItem('token')
 
     const response = await fetch(`${API_BASE_URL}${endpoint}`, {
         ...options,
@@ -16,7 +16,17 @@ export async function apiRequest(endpoint, options = {}) {
     const data = await response.json().catch(() => ({}))
 
     if (!response.ok) {
-        throw new Error(data.message || data.error || 'Something went wrong')
+        console.error('API Error:', {
+            endpoint,
+            status: response.status,
+            response: data
+        })
+
+        throw new Error(
+            data.message ||
+            data.error ||
+            `Request failed with status ${response.status}`
+        )
     }
 
     return data

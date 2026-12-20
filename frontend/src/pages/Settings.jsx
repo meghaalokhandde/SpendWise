@@ -1,16 +1,15 @@
-
 import { useEffect, useState } from 'react'
 import { apiRequest } from '../services/api'
 
 function getStoredUser() {
     try {
-        return JSON.parse(localStorage.getItem('user') || '{}')
+        return JSON.parse(sessionStorage.getItem('user') || '{}')
     } catch {
         return {}
     }
 }
 
-function Settings({ theme = 'light', onToggleTheme, onLogout }) {
+function Settings({ theme = 'light', onToggleTheme, onLogout, onProfileUpdate }) {
     const [settings, setSettings] = useState({
         name: '',
         email: '',
@@ -96,11 +95,17 @@ function Settings({ theme = 'light', onToggleTheme, onLogout }) {
 
             const storedUser = getStoredUser()
 
-            localStorage.setItem('user', JSON.stringify({
+            const updatedName = data.name || settings.name
+
+            const updatedUser = {
                 ...storedUser,
-                name: data.name || settings.name,
+                name: updatedName,
                 email: data.email || settings.email
-            }))
+            }
+
+            sessionStorage.setItem('user', JSON.stringify(updatedUser))
+
+            onProfileUpdate?.(updatedName)
 
             showMessage('success', 'Profile updated successfully.')
         } catch (error) {
